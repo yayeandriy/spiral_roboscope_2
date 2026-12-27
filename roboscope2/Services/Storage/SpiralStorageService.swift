@@ -14,8 +14,12 @@ class SpiralStorageService {
     
     // MARK: - Configuration
     
-    private let baseURL = "https://storage.spiral.technology"
-    private let apiKey = "6c48c8e1fa1d492d41240d6c16dea704d2ac37ffbd75cefc0c6d5b7b927924c1"
+    /// Spiral Storage gateway. Used only to build public object URLs; it is never
+    /// called with credentials from the app.
+    private let storagePublicBaseURL = "https://storage.spiral.technology"
+    /// Roboscope portal. Holds the storage API key server-side and signs storage
+    /// requests on behalf of authenticated callers (/api/storage/*).
+    private let baseURL = "https://app.roboscope.spiral.technology/api/storage"
     private let chunkSize = 5 * 1024 * 1024 // 5MB chunks for multipart upload
     
     // Singleton instance
@@ -149,10 +153,11 @@ class SpiralStorageService {
             key = urlOrKey
         }
 
-        let requestURL = URL(string: "\(baseURL)/v1/objects/url/\(key)")!
+        var components = URLComponents(string: "\(baseURL)/url")!
+        components.queryItems = [URLQueryItem(name: "key", value: key)]
+        let requestURL = components.url!
         var request = URLRequest(url: requestURL)
         request.httpMethod = "GET"
-        request.setValue(apiKey, forHTTPHeaderField: "X-API-Key")
         request.timeoutInterval = 30
 
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -234,11 +239,10 @@ class SpiralStorageService {
         contentType: String
     ) async throws -> String {
         // Step 1: Get presigned upload URL
-        let presignURL = URL(string: "\(baseURL)/v1/presign/upload")!
+        let presignURL = URL(string: "\(baseURL)/presign/upload")!
         var presignRequest = URLRequest(url: presignURL)
         presignRequest.httpMethod = "POST"
         presignRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        presignRequest.setValue(apiKey, forHTTPHeaderField: "X-API-Key")
         presignRequest.timeoutInterval = 30
 
         let presignBody: [String: Any] = [
@@ -271,7 +275,7 @@ class SpiralStorageService {
             throw StorageError.serverError((putResponse as? HTTPURLResponse)?.statusCode ?? 0, "PUT failed")
         }
 
-        return baseURL + "/" + key
+        return storagePublicBaseURL + "/" + key
     }
 
     private struct PresignUploadResponse: Codable {
@@ -285,11 +289,10 @@ class SpiralStorageService {
         numberOfParts: Int
     ) async throws -> CreateUploadResponse {
         
-        let url = URL(string: "\(baseURL)/v1/multipart/create")!
+        let url = URL(string: "\(baseURL)/multipart/create")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(apiKey, forHTTPHeaderField: "X-API-Key")
         request.timeoutInterval = 30
         
         let body: [String: Any] = [
@@ -390,11 +393,10 @@ class SpiralStorageService {
         parts: [CompletedPart]
     ) async throws -> String {
         
-        let url = URL(string: "\(baseURL)/v1/multipart/complete")!
+        let url = URL(string: "\(baseURL)/multipart/complete")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(apiKey, forHTTPHeaderField: "X-API-Key")
         request.timeoutInterval = 60
         
         let body: [String: Any] = [
@@ -433,11 +435,10 @@ class SpiralStorageService {
         uploadId: String
     ) async throws {
         
-        let url = URL(string: "\(baseURL)/v1/multipart/abort")!
+        let url = URL(string: "\(baseURL)/multipart/abort")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(apiKey, forHTTPHeaderField: "X-API-Key")
         request.timeoutInterval = 30
         
         let body: [String: String] = [
